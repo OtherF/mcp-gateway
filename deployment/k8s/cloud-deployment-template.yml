@@ -134,6 +134,17 @@ data:
 
   ContainerRegistrySettings__Endpoint: "mgreg${IDENTIFIER}.azurecr.io"
 
+  # In-gateway rate limiting for MCP data-plane traffic. Destructive tool calls (as classified by
+  # each adapter's ToolAccess policy) are charged against the stricter Destructive* budget. Set
+  # RateLimiting__Enabled to "true" to turn it on. This is the fine-grained, per-tool-aware layer;
+  # pair it with an edge limiter (APIM / Front Door) for coarse per-tenant quotas — see
+  # docs/external-mcp-governance.md.
+  RateLimiting__Enabled: "false"
+  RateLimiting__WindowSeconds: "60"
+  RateLimiting__PermitsPerWindowPerUser: "120"
+  RateLimiting__DestructivePermitsPerWindowPerUser: "10"
+  RateLimiting__QueueLimit: "0"
+
   PublicOrigin: "http://${IDENTIFIER}.${REGION}.cloudapp.azure.com/"
 ---
 apiVersion: apps/v1

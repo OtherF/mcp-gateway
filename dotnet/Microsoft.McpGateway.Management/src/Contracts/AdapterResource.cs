@@ -31,7 +31,7 @@ namespace Microsoft.McpGateway.Management.Contracts
         public DateTimeOffset LastUpdatedAt { get; set; }
 
         public AdapterResource(AdapterData adapterData, string createdBy, DateTimeOffset createdAt, DateTimeOffset lastUpdatedAt)
-            : base(adapterData.Name, adapterData.ImageName, adapterData.ImageVersion, adapterData.EnvironmentVariables, adapterData.ReplicaCount, adapterData.Description, adapterData.UseWorkloadIdentity)
+            : base(adapterData.Name, adapterData.ImageName, adapterData.ImageVersion, adapterData.EnvironmentVariables, adapterData.ReplicaCount, adapterData.Description, adapterData.UseWorkloadIdentity, adapterData.RequiredRoles, adapterData.ExternalUrl, adapterData.ExternalHeaders, adapterData.ToolAccess)
         {
             CreatedBy = createdBy;
             CreatedAt = createdAt;
@@ -52,7 +52,10 @@ namespace Microsoft.McpGateway.Management.Contracts
                 CreatedAt = createdAt,
                 LastUpdatedAt = DateTime.UtcNow,
                 UseWorkloadIdentity = data.UseWorkloadIdentity,
-                RequiredRoles = data.RequiredRoles?.ToList() ?? []
+                RequiredRoles = data.RequiredRoles?.ToList() ?? [],
+                ExternalUrl = data.ExternalUrl,
+                ExternalHeaders = data.ExternalHeaders ?? [],
+                ToolAccess = data.ToolAccess
             };
 
         public AdapterResource() { }

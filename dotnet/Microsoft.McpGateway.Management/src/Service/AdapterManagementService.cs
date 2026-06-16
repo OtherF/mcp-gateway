@@ -35,13 +35,23 @@ namespace Microsoft.McpGateway.Management.Service
                 throw new ArgumentException("The adapter with the same name already exist.");
             }
 
+            if (request.IsExternal)
+                ValidateExternalUrl(request.ExternalUrl);
+
             var userId = accessContext.GetUserId()!;
             var adapter = AdapterResource.Create(request, userId, DateTimeOffset.UtcNow);
 
             logger.LogInformation("Start creating /adapters/{name}, creator {userId}", request.Name.Sanitize(), userId);
 
-            logger.LogInformation("Start kubernetes deployment for /adapters/{name}.", request.Name.Sanitize());
-            await _deploymentManager.CreateDeploymentAsync(request, ResourceType.Mcp, cancellationToken).ConfigureAwait(false);
+            if (request.IsExternal)
+            {
+                logger.LogInformation("/adapters/{name} is external; proxying to its configured endpoint and skipping Kubernetes deployment.", request.Name.Sanitize());
+            }
+            else
+            {
+                logger.LogInformation("Start kubernetes deployment for /adapters/{name}.", request.Name.Sanitize());
+                await _deploymentManager.CreateDeploymentAsync(request, ResourceType.Mcp, cancellationToken).ConfigureAwait(false);
+            }
 
             logger.LogInformation("Start update internal storage for /adapters/{name}.", request.Name.Sanitize());
             await _store.UpsertAsync(adapter, cancellationToken).ConfigureAwait(false);
@@ -82,13 +92,25 @@ namespace Microsoft.McpGateway.Management.Service
                 throw new ArgumentException("The adapter does not allow change on the submitted field.");
             }
 
+            // The hosting mode (external proxy vs. container-hosted) is fixed at creation time.
+            // Switching it would orphan a Kubernetes deployment or leave routing without a target.
+            if (existing.IsExternal != request.IsExternal)
+            {
+                throw new ArgumentException("The adapter hosting mode (external vs. container-hosted) cannot be changed after creation.");
+            }
+
+            if (request.IsExternal)
+                ValidateExternalUrl(request.ExternalUrl);
+
             var updated = AdapterResource.Create(request, existing.CreatedBy, existing.CreatedAt);
 
-            // Only trigger deployment if any change on the deployment configuration.
-            if (existing.ReplicaCount != request.ReplicaCount ||
+            // External adapters have no Kubernetes deployment to reconcile; only container-hosted
+            // adapters trigger a deployment update, and only when deployment configuration changed.
+            if (!request.IsExternal &&
+                (existing.ReplicaCount != request.ReplicaCount ||
                 existing.ImageName != request.ImageName ||
                 existing.ImageVersion != request.ImageVersion ||
-                !existing.EnvironmentVariables.OrderBy(kv => kv.Key).SequenceEqual(request.EnvironmentVariables.OrderBy(kv => kv.Key)))
+                !existing.EnvironmentVariables.OrderBy(kv => kv.Key).SequenceEqual(request.EnvironmentVariables.OrderBy(kv => kv.Key))))
             {
                 await _deploymentManager.UpdateDeploymentAsync(updated, ResourceType.Mcp, cancellationToken).ConfigureAwait(false);
             }
@@ -111,6 +133,13 @@ namespace Microsoft.McpGateway.Management.Service
             logger.LogInformation("Start deleting storage record for /adapters/{name}.", name.Sanitize());
             await _store.DeleteAsync(name, cancellationToken).ConfigureAwait(false);
 
+            // External adapters never created a Kubernetes deployment, so there is nothing to tear down.
+            if (existing.IsExternal)
+            {
+                logger.LogInformation("/adapters/{name} is external; no Kubernetes deployment to delete.", name.Sanitize());
+                return;
+            }
+
             logger.LogInformation("Start deleting Kubernetes deployment for /adapters/{name}.", name.Sanitize());
             await _deploymentManager.DeleteDeploymentAsync(name, cancellationToken).ConfigureAwait(false);
         }
@@ -130,6 +159,15 @@ namespace Microsoft.McpGateway.Management.Service
             }
 
             return allowedResources;
+        }
+
+        private static void ValidateExternalUrl(string? externalUrl)
+        {
+            if (!Uri.TryCreate(externalUrl, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            {
+                throw new ArgumentException("ExternalUrl must be an absolute http(s) URL.");
+            }
         }
 
         private async Task EnsureAccessAsync(ClaimsPrincipal accessContext, AdapterResource resource, Operation operation)

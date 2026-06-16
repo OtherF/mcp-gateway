@@ -13,7 +13,7 @@ namespace Microsoft.McpGateway.Management.Authorization
     /// </summary>
     public class SimplePermissionProvider : IPermissionProvider
     {
-        private const string AdminRole = "mcp.admin";
+        private const string AdminRole = Roles.Admin;
 
         public Task<bool> CheckAccessAsync(ClaimsPrincipal principal, IManagedResource resource, Operation operation)
         {

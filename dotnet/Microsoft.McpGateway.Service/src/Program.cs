@@ -13,6 +13,7 @@ using Microsoft.McpGateway.Management.Foundry;
 using Microsoft.McpGateway.Management.Service;
 using Microsoft.McpGateway.Management.Store;
 using Microsoft.McpGateway.Service.Authentication;
+using Microsoft.McpGateway.Service.Governance;
 using Microsoft.McpGateway.Service.Routing;
 using Microsoft.McpGateway.Service.Session;
 using ModelContextProtocol.AspNetCore.Authentication;
@@ -176,6 +177,11 @@ builder.Services.AddSingleton<IAdapterDeploymentManager>(c =>
 });
 builder.Services.AddSingleton<IAdapterManagementService, AdapterManagementService>();
 builder.Services.AddSingleton<IToolManagementService, ToolManagementService>();
+
+// Data-plane governance: per-tool access policy and per-user rate limiting for destructive tools.
+builder.Services.Configure<RateLimitingSettings>(builder.Configuration.GetSection("RateLimiting"));
+builder.Services.AddSingleton<IToolGovernancePolicy, ToolGovernancePolicy>();
+builder.Services.AddSingleton<IMcpRateLimiter, McpRateLimiter>();
 builder.Services.AddSingleton<IAgentManagementService, AgentManagementService>();
 builder.Services.AddSingleton<ISessionManagementService, SessionManagementService>();
 builder.Services.AddSingleton<IAdapterRichResultProvider, AdapterRichResultProvider>();

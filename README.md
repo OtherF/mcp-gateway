@@ -170,6 +170,7 @@ For step-by-step guidance on configuring Azure Entra ID (creating `mcp.admin` an
 ### Additional Capabilities
 
 - Support for **Proxying Local & Remote MCP Servers**. See [examples and usage](sample-servers/mcp-proxy/README.md).
+- **External (third-party) MCP servers** can be registered natively by setting `externalUrl` on an adapter (no container is deployed), with optional outbound auth headers, per-tool destructive-call governance, and per-user rate limiting. See [docs/external-mcp-governance.md](docs/external-mcp-governance.md).
 - Stateless reverse proxy with a distributed session store (production mode).
 - Kubernetes-native deployment using StatefulSets and headless services.
 - **Management portal** (React SPA) served by the gateway itself at

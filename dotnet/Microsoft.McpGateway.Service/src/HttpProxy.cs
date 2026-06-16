@@ -11,7 +11,17 @@ namespace Microsoft.McpGateway.Service
 {
     public static class HttpProxy
     {
-        public static HttpRequestMessage CreateProxiedHttpRequest(HttpContext context, Func<Uri, Uri>? targetOverride = null)
+        /// <param name="forwardGatewayIdentity">
+        /// When true (the default), the authenticated principal (user id/roles) and the gateway shared
+        /// secret are injected as forwarded headers for trusted in-cluster upstreams. Set to false for
+        /// external/third-party upstreams so internal identity context and the gateway secret are never
+        /// disclosed to a server the operator does not control.
+        /// </param>
+        /// <param name="additionalHeaders">
+        /// Optional headers to inject on the outbound request (for example an external server's
+        /// <c>Authorization</c> token). Any existing header with the same name is replaced.
+        /// </param>
+        public static HttpRequestMessage CreateProxiedHttpRequest(HttpContext context, Func<Uri, Uri>? targetOverride = null, bool forwardGatewayIdentity = true, IReadOnlyDictionary<string, string>? additionalHeaders = null)
         {
             var hasBody = context.Request.ContentLength > 0 ||
                           context.Request.ContentLength is null && !HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method) && !HttpMethods.IsDelete(context.Request.Method) && !HttpMethods.IsOptions(context.Request.Method);
@@ -29,6 +39,11 @@ namespace Microsoft.McpGateway.Service
                 if (string.Equals(header.Key, HeaderNames.Authorization, StringComparison.OrdinalIgnoreCase))
                     continue;
 
+                // Skip the inbound Host header so the HTTP client recomputes it from the upstream URI.
+                // This matters for virtual-hosted external servers (e.g. *.dynamics.com) that route by Host.
+                if (string.Equals(header.Key, HeaderNames.Host, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
                 // Skip identity headers entirely - they will be re-injected from the authenticated principal below
                 if (string.Equals(header.Key, ForwardedIdentityHeaders.UserId, StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(header.Key, ForwardedIdentityHeaders.UserName, StringComparison.OrdinalIgnoreCase) ||
@@ -40,23 +55,43 @@ namespace Microsoft.McpGateway.Service
                     requestMessage.Content?.Headers.TryAddWithoutValidation(header.Key, [.. header.Value]);
             }
 
-            var principal = context.User;
-            if (principal?.Identity?.IsAuthenticated == true)
+            if (forwardGatewayIdentity)
             {
-                var userId = principal.GetUserId() ?? principal.Identity?.Name;
+                var principal = context.User;
+                if (principal?.Identity?.IsAuthenticated == true)
+                {
+                    var userId = principal.GetUserId() ?? principal.Identity?.Name;
 
-                if (!string.IsNullOrWhiteSpace(userId))
-                    requestMessage.Headers.TryAddWithoutValidation(ForwardedIdentityHeaders.UserId, userId);
+                    if (!string.IsNullOrWhiteSpace(userId))
+                        requestMessage.Headers.TryAddWithoutValidation(ForwardedIdentityHeaders.UserId, userId);
 
-                var roles = principal.GetUserRoles();
+                    var roles = principal.GetUserRoles();
 
-                if (roles.Count > 0)
-                    requestMessage.Headers.TryAddWithoutValidation(ForwardedIdentityHeaders.Roles, string.Join(',', roles));
+                    if (roles.Count > 0)
+                        requestMessage.Headers.TryAddWithoutValidation(ForwardedIdentityHeaders.Roles, string.Join(',', roles));
+                }
+
+                var gatewaySecret = context.RequestServices.GetService<IConfiguration>()?.GetValue<string>("GatewaySettings:Secret");
+                if (!string.IsNullOrEmpty(gatewaySecret))
+                    requestMessage.Headers.TryAddWithoutValidation(ForwardedIdentityHeaders.GatewaySecret, gatewaySecret);
             }
 
-            var gatewaySecret = context.RequestServices.GetService<IConfiguration>()?.GetValue<string>("GatewaySettings:Secret");
-            if (!string.IsNullOrEmpty(gatewaySecret))
-                requestMessage.Headers.TryAddWithoutValidation(ForwardedIdentityHeaders.GatewaySecret, gatewaySecret);
+            // Inject any caller-configured headers (e.g. an external server's auth token), replacing
+            // any header of the same name that may have been copied from the inbound request.
+            if (additionalHeaders is { Count: > 0 })
+            {
+                foreach (var header in additionalHeaders)
+                {
+                    if (string.IsNullOrWhiteSpace(header.Key))
+                        continue;
+
+                    requestMessage.Headers.Remove(header.Key);
+                    requestMessage.Content?.Headers.Remove(header.Key);
+
+                    if (!requestMessage.Headers.TryAddWithoutValidation(header.Key, header.Value))
+                        requestMessage.Content?.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                }
+            }
 
             requestMessage.Headers.TryAddWithoutValidation("Forwarded", $"for={context.Connection.RemoteIpAddress};proto={context.Request.Scheme};host={context.Request.Host.Value}");
             return requestMessage;

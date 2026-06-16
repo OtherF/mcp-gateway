@@ -30,19 +30,40 @@
                     "type": "string"
                   },
                   "imageName": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Container image to deploy. Required unless externalUrl is set."
                   },
                   "imageVersion": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Container image tag. Required unless externalUrl is set."
+                  },
+                  "externalUrl": {
+                    "type": "string",
+                    "description": "Absolute http(s) URL of an externally-hosted MCP server to proxy to. Mutually exclusive with imageName/imageVersion; when set, no Kubernetes deployment is created."
+                  },
+                  "externalHeaders": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "description": "Headers injected on outbound requests to an external MCP server (e.g. Authorization). Only applied when externalUrl is set."
+                  },
+                  "requiredRoles": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Roles allowed to read/reach this adapter in addition to the creator and admins."
+                  },
+                  "toolAccess": {
+                    "$ref": "#/components/schemas/ToolAccessControl"
                   },
                   "description": {
                     "type": "string"
                   }
                 },
                 "required": [
-                  "name",
-                  "imageName",
-                  "imageVersion"
+                  "name"
                 ]
               }
             }
@@ -510,6 +531,26 @@
           "imageVersion": {
             "type": "string"
           },
+          "externalUrl": {
+            "type": "string",
+            "description": "Absolute http(s) URL of an externally-hosted MCP server this adapter proxies to. Present only for external adapters."
+          },
+          "externalHeaders": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Headers injected on outbound requests to the external MCP server."
+          },
+          "requiredRoles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "toolAccess": {
+            "$ref": "#/components/schemas/ToolAccessControl"
+          },
           "environmentVariables": {
             "type": "object"
           },
@@ -535,6 +576,37 @@
           "lastUpdatedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "ToolAccessControl": {
+        "type": "object",
+        "description": "Per-adapter governance policy applied to MCP tool calls at the data-plane proxy.",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "When false (default), no per-tool inspection is performed."
+          },
+          "destructiveTools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tools whose invocation requires the creator, an admin, or an allowed role."
+          },
+          "blockedTools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tools no caller may invoke through the gateway."
+          },
+          "allowedRolesForDestructiveTools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Roles permitted to invoke destructive tools."
           }
         }
       },

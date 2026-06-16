@@ -59,8 +59,13 @@ namespace Microsoft.McpGateway.Service.Controllers
                 var adapter = await _managementService.GetAsync(HttpContext.User, name, cancellationToken).ConfigureAwait(false);
                 if (adapter == null)
                     return NotFound();
-                else
-                    return Ok(await _adapterRichResultProvider.GetAdapterStatusAsync(adapter.Name, cancellationToken).ConfigureAwait(false));
+
+                // External adapters have no Kubernetes deployment; report a synthetic status instead
+                // of querying the cluster (which would 404).
+                if (adapter.IsExternal)
+                    return Ok(new AdapterStatus { ReplicaStatus = "External", Image = adapter.ExternalUrl });
+
+                return Ok(await _adapterRichResultProvider.GetAdapterStatusAsync(adapter.Name, cancellationToken).ConfigureAwait(false));
             }
             catch (UnauthorizedAccessException)
             {
@@ -77,8 +82,12 @@ namespace Microsoft.McpGateway.Service.Controllers
                 var adapter = await _managementService.GetAsync(HttpContext.User, name, cancellationToken).ConfigureAwait(false);
                 if (adapter == null)
                     return NotFound();
-                else
-                    return Ok(await _adapterRichResultProvider.GetAdapterLogsAsync(adapter.Name, instance, cancellationToken).ConfigureAwait(false));
+
+                // External adapters run outside the cluster, so there are no pod logs to retrieve.
+                if (adapter.IsExternal)
+                    return Ok("Logs are not available for external (proxied) adapters.");
+
+                return Ok(await _adapterRichResultProvider.GetAdapterLogsAsync(adapter.Name, instance, cancellationToken).ConfigureAwait(false));
             }
             catch (UnauthorizedAccessException)
             {
